@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>✨ Particle Heart Animation ✨</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+        }
+
+        body {
+            background: #000;
+            font-family: 'Segoe UI', Arial, sans-serif;
+        }
+
+        canvas {
+            display: block;
+            cursor: pointer;
+        }
+
+        .info {
+            position: absolute;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: #ff1744;
+            font-size: 1.5rem;
+            text-align: center;
+            text-shadow: 0 0 20px #ff1744, 0 0 40px #ff1744;
+            animation: glow 2s ease-in-out infinite;
+            pointer-events: none;
+            z-index: 10;
+        }
+
+        @keyframes glow {
+            0%, 100% { opacity: 0.8; }
+            50% { opacity: 1; text-shadow: 0 0 30px #ff1744, 0 0 60px #ff1744; }
+        }
+
+        .controls {
+            position: absolute;
+            bottom: 30px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: white;
+            font-size: 0.9rem;
+            text-align: center;
+            opacity: 0.7;
+            z-index: 10;
+        }
+    </style>
+</head>
+<body>
+    <div class="info">💖 Click & Drag to Interact 💖</div>
+    <div class="controls">Move mouse • Click to explode • Scroll to zoom</div>
+    <canvas id="canvas"></canvas>
+
+    <script>
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+
+        // Particle system
+        const particles = [];
+        const particleCount = 3000;
+        let mouse = { x: canvas.width / 2, y: canvas.height / 2, down: false };
+        let scale = 1;
+        let rotation = 0;
+        let exploding = false;
+
+        class Particle {
+            constructor(x, y, targetX, targetY) {
+                this.x = x;
+                this.y = y;
+                this.targetX = targetX;
+                this.targetY = targetY;
+                this.baseX = targetX;
+                this.baseY = targetY;
+                this.vx = 0;
+                this.vy = 0;
+                this.size = Math.random() * 2 + 1;
+                this.speedFactor = Math.random() * 0.5 + 0.5;
+                
+                // Colors - pink/magenta gradient
+                const colorVariant = Math.random();
+                if (colorVariant < 0.33) {
+                    this.color = `rgba(255, 23, 68, ${Math.random() * 0.5 + 0.5})`;
+                } else if (colorVariant < 0.66) {
+                    this.color = `rgba(255, 105, 180, ${Math.random() * 0.5 + 0.5})`;
+                } else {
+                    this.color = `rgba(219, 39, 119, ${Math.random() * 0.5 + 0.5})`;
+                }
+            }
+
+            update() {
+                if (exploding) {
+                    // Explosion effect
+                    const angle = Math.atan2(this.y - canvas.height / 2, this.x - canvas.width / 2);
+                    this.vx = Math.cos(angle) * 10;
+                    this.vy = Math.sin(angle) * 10;
+                    this.x += this.vx;
+                    this.y += this.vy;
+                } else {
+                    // Calculate position relative to center
+                    const centerX = canvas.width / 2;
+                    const centerY = canvas.height / 2;
+                    
+                    // Apply rotation
+                    const cos = Math.cos(rotation);
+                    const sin = Math.sin(rotation);
+                    const relX = this.baseX - centerX;
+                    const relY = this.baseY - centerY;
+                    
+                    this.targetX = centerX + (relX * cos - relY * sin) * scale;
+                    this.targetY = centerY + (relX * sin + relY * cos) * scale;
+                    
+                    // Mouse interaction
+                    const dx = mouse.x - this.x;
+                    const dy = mouse.y - this.y;
+                    const distance = Math.sqrt(dx * dx + dy * dy);
+                    const force = Math.max(0, 150 - distance);
+                    
+                    if (distance < 150) {
+                        const angle = Math.atan2(dy, dx);
+                        this.vx -= Math.cos(angle) * force * 0.01;
+                        this.vy -= Math.sin(angle) * force * 0.01;
+                    }
+                    
+                    // Spring back to target
+                    this.vx += (this.targetX - this.x) * 0.05 * this.speedFactor;
+                    this.vy += (this.targetY - this.y) * 0.05 * this.speedFactor;
+                    
+                    // Damping
+                    this.vx *= 0.85;
+                    this.vy *= 0.85;
+                    
+                    this.x += this.vx;
+                    this.y += this.vy;
+                }
+            }
+
+            draw() {
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+                ctx.fillStyle = this.color;
+                ctx.fill();
+                
+                // Add glow effect
+                if (Math.random() > 0.98) {
+                    ctx.shadowBlur = 20;
+                    ctx.shadowColor = this.color;
+                    ctx.fill();
+                    ctx.shadowBlur = 0;
+                }
+            }
+        }
+
+        // Heart shape function (parametric equation)
+        function heartShape(t) {
+            const x = 16 * Math.pow(Math.sin(t), 3);
+            const y = -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t));
+            return { x, y };
+        }
+
+        // Initialize particles in heart shape
+        function initParticles() {
+            particles.length = 0;
+            const centerX = canvas.width / 2;
+            const centerY = canvas.height / 2;
+            const heartScale = 12;
+            
+            for (let i = 0; i < particleCount; i++) {
+                const t = (i / particleCount) * Math.PI * 2;
+                const heart = heartShape(t);
+                
+                // Add some randomness to fill the heart
+                const randomOffset = Math.random() * 5;
+                const randomAngle = Math.random() * Math.PI * 2;
+                
+                const targetX = centerX + heart.x * heartScale + Math.cos(randomAngle) * randomOffset;
+                const targetY = centerY + heart.y * heartScale + Math.sin(randomAngle) * randomOffset;
+                
+                // Start from random position
+                const startX = centerX + (Math.random() - 0.5) * canvas.width;
+                const startY = centerY + (Math.random() - 0.5) * canvas.height;
+                
+                particles.push(new Particle(startX, startY, targetX, targetY));
+            }
+        }
+
+        // Animation loop
+        function animate() {
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.1)';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            // Auto-rotate
+            if (!mouse.down) {
+                rotation += 0.005;
+            }
+            
+            // Reset explosion
+            if (exploding) {
+                setTimeout(() => {
+                    exploding = false;
+                    initParticles();
+                }, 2000);
+            }
+            
+            particles.forEach(particle => {
+                particle.update();
+                particle.draw();
+            });
+            
+            requestAnimationFrame(animate);
+        }
+
+        // Event listeners
+        canvas.addEventListener('mousemove', (e) => {
+            mouse.x = e.clientX;
+            mouse.y = e.clientY;
+        });
+
+        canvas.addEventListener('mousedown', () => {
+            mouse.down = true;
+            exploding = true;
+        });
+
+        canvas.addEventListener('mouseup', () => {
+            mouse.down = false;
+        });
+
+        canvas.addEventListener('wheel', (e) => {
+            e.preventDefault();
+            scale += e.deltaY * -0.001;
+            scale = Math.max(0.5, Math.min(2, scale));
+        });
+
+        canvas.addEventListener('touchmove', (e) => {
+            e.preventDefault();
+            const touch = e.touches[0];
+            mouse.x = touch.clientX;
+            mouse.y = touch.clientY;
+        }, { passive: false });
+
+        canvas.addEventListener('touchstart', (e) => {
+            const touch = e.touches[0];
+            mouse.x = touch.clientX;
+            mouse.y = touch.clientY;
+            exploding = true;
+        });
+
+        // Resize handler
+        window.addEventListener('resize', () => {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            initParticles();
+        });
+
+        // Start
+        initParticles();
+        animate();
+
+        // Add some automatic particle effects
+        setInterval(() => {
+            if (!exploding && Math.random() > 0.7) {
+                // Random pulse effect
+                particles.forEach(particle => {
+                    const randomForce = (Math.random() - 0.5) * 2;
+                    particle.vx += randomForce;
+                    particle.vy += randomForce;
+                });
+            }
+        }, 3000);
+
+        // Color shift effect
+        setInterval(() => {
+            particles.forEach(particle => {
+                if (Math.random() > 0.95) {
+                    const colorVariant = Math.random();
+                    if (colorVariant < 0.33) {
+                        particle.color = `rgba(255, 23, 68, ${Math.random() * 0.5 + 0.5})`;
+                    } else if (colorVariant < 0.66) {
+                        particle.color = `rgba(255, 105, 180, ${Math.random() * 0.5 + 0.5})`;
+                    } else {
+                        particle.color = `rgba(219, 39, 119, ${Math.random() * 0.5 + 0.5})`;
+                    }
+                }
+            });
+        }, 1000);
+    </script>
+</body>
+</html>
